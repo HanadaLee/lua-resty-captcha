@@ -18,6 +18,21 @@ Based on the original [lua-captcha](http://projects.plentyfact.org/projects/lua-
 make install
 ```
 
+## Testing
+
+The test suite uses OpenResty's Test::Nginx framework. With OpenResty,
+lua-resty-gd, and libgd installed, run:
+
+```bash
+TEST_NGINX_GD_ROOT=/path/to/lua-resty-gd \
+TEST_NGINX_BINARY=/path/to/openresty/nginx \
+prove -I /path/to/test-nginx/lib t
+```
+
+Every push and pull request runs the test workflow. Pushing a numeric version
+tag such as `1.0.2` creates a GitHub Release and publishes the rock to
+LuaRocks. Configure the repository secret `LUAROCKS_API_KEY` before tagging.
+
 ## Quick Start
 
 ```lua

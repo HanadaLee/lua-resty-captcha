@@ -1,0 +1,73 @@
+use strict;
+use warnings;
+BEGIN {
+    use Cwd qw(abs_path getcwd);
+    my $root = abs_path(getcwd());
+    $ENV{TEST_NGINX_CAPTCHA_ROOT} = $root;
+    my $gd_root = $ENV{TEST_NGINX_GD_ROOT} || "$root/../lua-resty-gd";
+    $ENV{TEST_NGINX_RESTY_LUALIB} = "$root/lib;$gd_root/lib";
+    my $lua_root = $root;
+    $lua_root =~ s/\\/\\\\/g;
+    $lua_root =~ s/"/\\"/g;
+    $gd_root =~ s/\\/\\\\/g;
+    $gd_root =~ s/"/\\"/g;
+    $ENV{TEST_NGINX_INIT_BY_LUA} =
+        qq{package.path = "$lua_root/lib/?.lua;$lua_root/lib/?/init.lua;$gd_root/lib/?.lua;$gd_root/lib/?/init.lua;" .. package.path};
+}
+use Test::Nginx::Socket::Lua;
+
+repeat_each(1);
+plan tests => repeat_each() * blocks() * 2;
+no_long_string();
+run_tests();
+
+__DATA__
+
+=== TEST 1: generate a configured captcha
+--- main_config
+env TEST_NGINX_CAPTCHA_ROOT;
+--- config
+location /t {
+    content_by_lua_block {
+        local captcha = require "resty.captcha"
+        local cap = captcha.new()
+        local root = os.getenv("TEST_NGINX_CAPTCHA_ROOT")
+        assert(cap:font(root .. "/examples/Vera.ttf"))
+        assert(cap:string("ABC123"))
+        assert(cap:bgcolor(61, 174, 233))
+        assert(cap:fgcolor(49, 54, 59))
+        assert(cap:line(true))
+        assert(cap:scribble(5))
+        assert(cap:generate())
+        local x, y = cap.im:sizeXY()
+        assert(x == 240 and y == 45)
+        assert(cap:getStr() == "ABC123")
+        ngx.say("ok")
+    }
+}
+--- request
+GET /t
+--- response_body
+ok
+
+=== TEST 2: return PNG and JPEG strings
+--- main_config
+env TEST_NGINX_CAPTCHA_ROOT;
+--- config
+location /t {
+    content_by_lua_block {
+        local captcha = require "resty.captcha"
+        local cap = captcha.new()
+        assert(cap:font(os.getenv("TEST_NGINX_CAPTCHA_ROOT") .. "/examples/Vera.ttf"))
+        assert(cap:string("PNG"))
+        local png, png_err = cap:pngStr()
+        assert(png and not png_err and png:sub(1, 8) == "\137PNG\013\010\026\010")
+        local jpeg, jpeg_err = cap:jpegStr(70)
+        assert(jpeg and not jpeg_err and jpeg:sub(1, 2) == "\255\216" and jpeg:sub(-2) == "\255\217")
+        ngx.say("ok")
+    }
+}
+--- request
+GET /t
+--- response_body
+ok
