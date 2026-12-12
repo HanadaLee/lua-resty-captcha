@@ -71,3 +71,36 @@ location /t {
 GET /t
 --- response_body
 ok
+
+
+=== TEST 3: batch character draws and reject out-of-range values
+--- main_config
+env TEST_NGINX_CAPTCHA_ROOT;
+--- config
+location /t {
+    content_by_lua_block {
+        local calls = 0
+        package.loaded["resty.random"] = {
+            bytes = function(size, strong)
+                assert(strong)
+                calls = calls + 1
+                if calls == 1 then
+                    assert(size == 24)
+                    return string.rep(string.char(255), 4) .. string.rep(string.char(0), 20)
+                end
+                return string.rep(string.char(0), size - 1) .. string.char(1)
+            end
+        }
+        local captcha = require "resty.captcha"
+        local cap = captcha.new()
+        assert(cap:font(os.getenv("TEST_NGINX_CAPTCHA_ROOT") .. "/examples/Vera.ttf"))
+        assert(cap:alphabet("ABC"))
+        assert(cap:length(6))
+        assert(cap:generate())
+        ngx.say(cap:getStr())
+    }
+}
+--- request
+GET /t
+--- response_body
+AAAAAB

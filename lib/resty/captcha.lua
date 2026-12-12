@@ -124,7 +124,7 @@ local function validate_font(font)
 end
 
 
-local function random_int(min, max)
+local function random_int(min, max, batch)
     local range = max - min + 1
     if range <= 0 then
         return nil, "invalid random range"
@@ -133,12 +133,18 @@ local function random_int(min, max)
     if resty_random and resty_random.bytes then
         local limit = UINT32_RANGE - (UINT32_RANGE % range)
         for _ = 1, 16 do
-            local bytes = resty_random.bytes(4, true)
-            if not bytes or #bytes ~= 4 then
-                break
+            local bytes, pos
+            if batch and batch.pos + 3 <= #batch.bytes then
+                bytes, pos = batch.bytes, batch.pos
+                batch.pos = pos + 4
+            else
+                bytes, pos = resty_random.bytes(4, true), 1
+                if not bytes or #bytes ~= 4 then
+                    break
+                end
             end
 
-            local b1, b2, b3, b4 = byte(bytes, 1, 4)
+            local b1, b2, b3, b4 = byte(bytes, pos, pos + 3)
             local n = (((b1 * 256) + b2) * 256 + b3) * 256 + b4
             if n < limit then
                 return min + (n % range)
@@ -197,8 +203,22 @@ local function random_char(length, alphabet)
     local captcha_t = {}
     local alphabet_len = len(alphabet)
 
+    local batch
+    if resty_random and resty_random.bytes and length > 1 then
+        batch = { bytes = "", pos = 1 }
+    end
+
     for i = 1, length do
-        local j, err = random_int(1, alphabet_len)
+        if batch and batch.pos > #batch.bytes then
+            local size = 4 * math.min(length - i + 1, 16)
+            local bytes = resty_random.bytes(size, true)
+            if bytes and #bytes == size then
+                batch.bytes, batch.pos = bytes, 1
+            else
+                batch = nil
+            end
+        end
+        local j, err = random_int(1, alphabet_len, batch)
         if not j then
             return nil, err
         end
