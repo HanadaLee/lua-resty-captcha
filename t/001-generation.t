@@ -104,3 +104,38 @@ location /t {
 GET /t
 --- response_body
 AAAAAB
+
+=== TEST 4: random source failure never selects predictable characters
+--- main_config
+env TEST_NGINX_CAPTCHA_ROOT;
+--- config
+location /t {
+    content_by_lua_block {
+        local rng = {}
+        package.loaded["resty.random"] = rng
+        local captcha = require "resty.captcha"
+        local cap = captcha.new()
+        assert(cap:font(os.getenv("TEST_NGINX_CAPTCHA_ROOT") .. "/examples/Vera.ttf"))
+        assert(cap:alphabet("ABC"))
+        assert(cap:length(1))
+        local ok, err = cap:generate()
+        assert(not ok and err)
+        rng.bytes = function() return nil, "random unavailable" end
+        ok, err = cap:generate()
+        assert(not ok and err == "random unavailable")
+        rng.bytes = function() return "abc" end
+        ok, err = cap:generate()
+        assert(not ok and err)
+        rng.bytes = function(size) return string.rep(string.char(255), size) end
+        ok, err = cap:generate()
+        assert(not ok and err)
+        rng.bytes = function() return nil, "random unavailable" end
+        assert(cap:string("fixed"))
+        assert(cap:generate())
+        ngx.say(cap:getStr())
+    }
+}
+--- request
+GET /t
+--- response_body
+fixed

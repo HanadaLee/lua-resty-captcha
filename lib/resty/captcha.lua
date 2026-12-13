@@ -152,6 +152,10 @@ local function random_int(min, max, batch)
         end
     end
 
+    if batch then
+        return nil, "failed to generate secure captcha characters"
+    end
+
     return random(min, max)
 end
 
@@ -203,20 +207,19 @@ local function random_char(length, alphabet)
     local captcha_t = {}
     local alphabet_len = len(alphabet)
 
-    local batch
-    if resty_random and resty_random.bytes and length > 1 then
-        batch = { bytes = "", pos = 1 }
+    if not resty_random or not resty_random.bytes then
+        return nil, "resty.random is required to generate captcha characters"
     end
 
+    local batch = { bytes = "", pos = 1 }
     for i = 1, length do
-        if batch and batch.pos > #batch.bytes then
+        if batch.pos > #batch.bytes then
             local size = 4 * math.min(length - i + 1, 16)
-            local bytes = resty_random.bytes(size, true)
-            if bytes and #bytes == size then
-                batch.bytes, batch.pos = bytes, 1
-            else
-                batch = nil
+            local bytes, err = resty_random.bytes(size, true)
+            if not bytes or #bytes ~= size then
+                return nil, err or "failed to generate secure captcha characters"
             end
+            batch.bytes, batch.pos = bytes, 1
         end
         local j, err = random_int(1, alphabet_len, batch)
         if not j then
