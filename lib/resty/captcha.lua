@@ -24,11 +24,15 @@ local DEFAULT_LENGTH = 6
 local DEFAULT_ALPHABET = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ"
 local CHAR_WIDTH = 40
 local IMAGE_HEIGHT = 45
+-- Each byte occupies one fixed-width cell, including explicit strings.
+local MAX_LENGTH = 256
+local MAX_SCRIBBLE = 2048
 local TEXT_SIZE = 25
 local UINT32_RANGE = 4294967296
 local RANDOMSEED_RANGE = 2147483647
 
 local floor = math.floor
+local huge = math.huge
 local random = math.random
 local randomseed = math.randomseed
 local rad = math.rad
@@ -52,23 +56,29 @@ end
 
 
 local function is_integer(n)
-    return n == floor(n)
+    return n > -huge and n < huge and n == floor(n)
 end
 
 
-local function validate_positive_integer(value, name)
+local function validate_length(value)
     local n = tonumber(value)
     if not n or n < 1 or not is_integer(n) then
-        return nil, name .. " must be a positive integer"
+        return nil, "length must be a positive integer"
+    end
+    if n > MAX_LENGTH then
+        return nil, "length must not exceed " .. MAX_LENGTH
     end
     return n
 end
 
 
-local function validate_nonnegative_integer(value, name)
+local function validate_scribble(value)
     local n = tonumber(value)
     if not n or n < 0 or not is_integer(n) then
-        return nil, name .. " must be a non-negative integer"
+        return nil, "scribble must be a non-negative integer"
+    end
+    if n > MAX_SCRIBBLE then
+        return nil, "scribble must not exceed " .. MAX_SCRIBBLE
     end
     return n
 end
@@ -272,6 +282,10 @@ function mt.__index:string(s)
         return false, "string must be a non-empty string"
     end
 
+    if #s > MAX_LENGTH then
+        return false, "string must not exceed " .. MAX_LENGTH .. " bytes"
+    end
+
     self.cap.string = s
     self.cap.explicit_string = true
     mark_dirty(self)
@@ -286,7 +300,7 @@ function mt.__index:scribble(n)
         return true
     end
 
-    local count, err = validate_nonnegative_integer(n or 20, "scribble")
+    local count, err = validate_scribble(n or 20)
     if not count then
         return false, err
     end
@@ -320,7 +334,7 @@ function mt.__index:length(l)
         return true
     end
 
-    local length, err = validate_positive_integer(l, "length")
+    local length, err = validate_length(l)
     if not length then
         return false, err
     end
@@ -398,6 +412,14 @@ function mt.__index:generate()
         return nil, err
     end
 
+    local count
+    if self.cap.scribble then
+        count, err = validate_scribble(self.cap.scribble)
+        if not count then
+            return nil, err
+        end
+    end
+
     local captcha_t = {}
     local captcha_text
 
@@ -406,13 +428,16 @@ function mt.__index:generate()
             return nil, "string must be a non-empty string"
         end
 
+        if #self.cap.string > MAX_LENGTH then
+            return nil, "string must not exceed " .. MAX_LENGTH .. " bytes"
+        end
         captcha_text = self.cap.string
         for i = 1, #captcha_text do
             captcha_t[i] = sub(captcha_text, i, i)
         end
     else
         local length
-        length, err = validate_positive_integer(self.cap.length or DEFAULT_LENGTH, "length")
+        length, err = validate_length(self.cap.length or DEFAULT_LENGTH)
         if not length then
             return nil, err
         end
@@ -527,8 +552,8 @@ function mt.__index:generate()
         end
     end
 
-    if self.cap.scribble then
-        for _ = 1, self.cap.scribble do
+    if count then
+        for _ = 1, count do
             local x1, x2
             x1, x2, err = scribble(width)
             if not x1 then
