@@ -1,9 +1,9 @@
 package = "lua-resty-captcha"
-version = "1.0.5-1"
+version = "1.0.6-1"
 
 source = {
     url = "git://github.com/HanadaLee/lua-resty-captcha.git",
-    tag = "1.0.5",
+    tag = "1.0.6",
 }
 
 description = {
